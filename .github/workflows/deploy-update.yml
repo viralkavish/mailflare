@@ -1,46 +1,38 @@
-name: Dashboard Update
+name: Safe Upstream Merge Proposal (Never Overwrites Custom Code)
 
 on:
   workflow_dispatch:
     inputs:
       target:
-        description: Release tag or full commit SHA to install. Empty installs the latest release.
+        description: Upstream release tag or commit SHA to merge into a review PR. Empty uses latest upstream release.
         required: false
         type: string
 
 permissions:
-  contents: read
+  contents: write
+  pull-requests: write
 
 jobs:
-  update:
+  propose-update:
     runs-on: ubuntu-latest
     env:
-      UPDATE_SOURCE_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'coworkinc/mailflare' }}
+      UPDATE_SOURCE_REPOSITORY: ${{ vars.UPDATE_SOURCE_REPOSITORY || 'hieunc229/mailflare' }}
 
     steps:
-      - name: Check update token
-        env:
-          UPDATE_TOKEN: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
-        run: |
-          if [ -z "${UPDATE_TOKEN}" ]; then
-            echo "::error::Add MAILFLARE_UPDATE_TOKEN as a repository Actions secret."
-            exit 1
-          fi
-
       - name: Checkout repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 0
-          token: ${{ secrets.MAILFLARE_UPDATE_TOKEN }}
+          token: ${{ secrets.MAILFLARE_UPDATE_TOKEN || github.token }}
 
-      - name: Replace repository with upstream source
+      - name: Fetch upstream and open safe merge PR (never resets main)
         env:
           TARGET: ${{ inputs.target }}
-          GH_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ secrets.MAILFLARE_UPDATE_TOKEN || github.token }}
         run: |
           set -euo pipefail
-          git config user.name "mailflare-update"
-          git config user.email "mailflare-update@users.noreply.github.com"
+          git config user.name "vdesai-mailflare-sync"
+          git config user.email "vdesai-mailflare-sync@users.noreply.github.com"
 
           upstream_url="https://github.com/${UPDATE_SOURCE_REPOSITORY}.git"
           if git remote get-url upstream >/dev/null 2>&1; then
@@ -48,51 +40,26 @@ jobs:
           else
             git remote add upstream "${upstream_url}"
           fi
-          git fetch --no-tags upstream
+          git fetch --tags upstream
 
           target="${TARGET}"
           if [ -z "${target}" ]; then
             target="$(gh api "repos/${UPDATE_SOURCE_REPOSITORY}/releases/latest" --jq .tag_name)"
           fi
-          if [[ "${target}" =~ ^[0-9a-f]{40}$ ]]; then
-            # A commit must be part of the upstream default branch.
-            upstream_branch="$(git remote show upstream | sed -n 's/.*HEAD branch: //p')"
-            git merge-base --is-ancestor "${target}" "upstream/${upstream_branch}" || { echo "::error::${target} is not on the upstream default branch."; exit 1; }
-            upstream_ref="${target}"
-          elif [[ "${target}" =~ ^[A-Za-z0-9][A-Za-z0-9._-]*$ ]]; then
-            # Otherwise it must be a tag with a published release.
-            gh api "repos/${UPDATE_SOURCE_REPOSITORY}/releases/tags/${target}" --silent || { echo "::error::${target} is not a release of ${UPDATE_SOURCE_REPOSITORY}."; exit 1; }
-            git fetch --no-tags upstream "refs/tags/${target}"
-            upstream_ref="$(git rev-parse "FETCH_HEAD^{commit}")"
-          else
-            echo "::error::Invalid update target."
+          upstream_ref="$(git rev-parse "${target}^{commit}" 2>/dev/null || git rev-parse "upstream/${target}^{commit}")"
+          branch="update/upstream-${target//[^A-Za-z0-9._-]/-}"
+
+          echo "Safely merging ${UPDATE_SOURCE_REPOSITORY}@${target} (${upstream_ref}) onto branch ${branch}..."
+          git checkout -B "${branch}"
+          if ! git merge --no-edit --no-ff "${upstream_ref}"; then
+            echo "::error::Merge conflicts detected — aborting safely so custom VDesai code is never overwritten. Resolve locally with 'git merge upstream/main'."
+            git merge --abort || true
             exit 1
           fi
-          echo "Replacing ${GITHUB_REF_NAME} with ${target} (${upstream_ref})."
 
-          # Keep the installation repository's commit history while replacing
-          # its complete tracked tree with the target upstream tree.
-          # The config file is the installation's own (which plugins are built, and at which release); upstream's copy is
-          # only a starting point, so the replacement would overwrite it. Keep the installation's copy across the update.
-          if git cat-file -e "HEAD:mailflare.config.json" 2>/dev/null; then
-            git show "HEAD:mailflare.config.json" > "${RUNNER_TEMP}/mailflare.config.json"
-          fi
-          git read-tree --reset -u "${upstream_ref}"
-          if [ -f "${RUNNER_TEMP}/mailflare.config.json" ]; then
-            cp "${RUNNER_TEMP}/mailflare.config.json" mailflare.config.json
-            git add mailflare.config.json
-          fi
-          if git diff --cached --quiet; then
-            echo "Repository is already up to date."
-            exit 0
-          fi
-          git commit -m "Update Mailflare from ${UPDATE_SOURCE_REPOSITORY}@${target}"
-
-      - name: Push update
-        run: |
-          set -euo pipefail
-          if [ -z "$(git log "origin/${GITHUB_REF_NAME}..HEAD" --oneline)" ]; then
-            echo "Repository is already up to date."
-            exit 0
-          fi
-          git push origin "HEAD:${GITHUB_REF_NAME}"
+          git push -u origin "${branch}" --force-with-lease
+          gh pr create \
+            --base main \
+            --head "${branch}" \
+            --title "chore(upstream): safely merge Mailflare ${target}" \
+            --body "Automated non-destructive merge of \`${UPDATE_SOURCE_REPOSITORY}@${target}\`. All VDesai custom code preserved. Review diff & run CI before merging." || true

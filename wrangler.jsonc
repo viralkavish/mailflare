@@ -15,8 +15,9 @@
 		"CF_ACCOUNT_ID": "10e8a86bd54eb83e6f66f6fc49cd569a",
 		"CF_VIDEO_APP_ID": "3b694fe4-4d20-4884-926b-58557fa43c3a",
 		"CF_VIDEO_PRESET": "group_call_participant",
+		"CF_VIDEO_CALL_PRESET": "audio_call_participant",
 		"GITHUB_UPDATE_REPO": "viralkavish/mailflare",
-		"AI_MODEL": "gemini-2.5-flash"
+		"AI_MODEL": "gemini-3.5-flash"
 	},
 	"compatibility_flags": [
 		"nodejs_compat",
