@@ -1,7 +1,7 @@
-// Modified for VDesai Mail (https://github.com/viralkavish/mailflare) on 2026-11-23 under GNU AGPL-3.0
-import { and, eq, gt, inArray } from "drizzle-orm";
+// Modified for VDesai Mail (https://github.com/viralkavish/mailflare) under GNU AGPL-3.0
+import { and, eq, gt, inArray, isNull } from "drizzle-orm";
 import { getDb } from "@/db";
-import { pushSubscriptions, sessions } from "@/db/schema";
+import { pushSubscriptions, sessions, users } from "@/db/schema";
 import type { NewMessageNotification } from "@/lib/realtime/types";
 import { formatSenderLabel } from "@/lib/email/sender-label";
 
@@ -289,10 +289,13 @@ export async function sendPushContent(
 		})
 		.from(pushSubscriptions)
 		.innerJoin(sessions, eq(pushSubscriptions.sessionId, sessions.id))
+		.innerJoin(users, eq(pushSubscriptions.userId, users.id))
 		.where(
 			and(
 				inArray(pushSubscriptions.userId, uniqueUserIds),
 				gt(sessions.expiresAt, new Date()),
+				eq(users.disabled, false),
+				isNull(users.deletedAt),
 			),
 		);
 

@@ -12,6 +12,9 @@
 		"VAPID_PUBLIC_KEY": "BA-olRgXc0PoBfDWNe-3MmMtKAQe903j7Uc2Qye6vT6-MaWXjmrgrUJzw14REQpInHjR8NmdxhUxjCxszzfavSU",
 		"VAPID_SUBJECT": "mailto:viral@vdesai.com",
 		"CF_EMAIL_WORKER_NAME": "mailflare",
+		"CF_ACCOUNT_ID": "10e8a86bd54eb83e6f66f6fc49cd569a",
+		"CF_VIDEO_APP_ID": "3b694fe4-4d20-4884-926b-58557fa43c3a",
+		"CF_VIDEO_PRESET": "group_call_participant",
 		"GITHUB_UPDATE_REPO": "viralkavish/mailflare",
 		"AI_MODEL": "gemini-2.5-flash"
 	},
@@ -66,6 +69,16 @@
 			"simple": { "limit": 10, "period": 60 },
 		},
 		{
+			"name": "DAV_RATE_LIMIT",
+			"namespace_id": "1004",
+			"simple": { "limit": 600, "period": 60 },
+		},
+		{
+			"name": "DAV_WRITE_RATE_LIMIT",
+			"namespace_id": "1005",
+			"simple": { "limit": 120, "period": 60 },
+		},
+		{
 			"name": "AGENT_RATE_LIMIT",
 			"namespace_id": "1002",
 			"simple": { "limit": 120, "period": 60 },
@@ -73,7 +86,7 @@
 	],
 	"observability": {
 		"enabled": true,
-		"traces": { "enabled": true },
+		"traces": { "enabled": false },
 	},
 	"upload_source_maps": true,
 	"send_email": [
@@ -119,7 +132,9 @@
 				// New mail should reach the inbox at once; do not wait up to 5 s for a batch to fill.
 				"max_batch_timeout": 1,
 				// Mail waits out a database that is behind the code (300 s per retry, about an hour); see docs/deployment.md.
+				// Keep in step with INBOUND_MAX_RETRIES in worker-utils.ts: the last failed attempt moves the raw mail to dead/.
 				"max_retries": 12,
+				"dead_letter_queue": "mailflare-inbound-dlq",
 			},
 			{
 				"queue": "mailflare-outbound",

@@ -9,7 +9,7 @@ import { loadApp, sharedMailboxSeed } from "./helpers/real-db.mjs";
 // every draft, and outbound mail in Trash, Archive or the inbox that was never submitted for sending.
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const { app } = await loadApp("private-draft-backfill", `
-	export { currentChangeScope, emailChangesSince } from "./src/lib/jmap/changes.ts";
+	export { currentChangeScope, emailChangesSince } from "./packages/plugin-app-email/src/jmap/changes.ts";
 `);
 const staging = mkdtempSync(join(root, "node_modules", "private-draft-backfill-migrations-"));
 after(() => rmSync(staging, { recursive: true, force: true }));
@@ -17,10 +17,12 @@ after(() => rmSync(staging, { recursive: true, force: true }));
 test("existing drafts, and moved never-sent outbound mail, become private; sent mail does not", async (t) => {
 	// A database as it was before the migration: everything up to it, applied.
 	const source = join(root, "drizzle", "migrations");
+	// 0103 reads the column 0090 adds, so it waits too.
+	const later = ["0090_security_hardening", "0103_private_templates"];
 	mkdirSync(join(staging, "meta"));
-	for (const name of readdirSync(source)) if (name.endsWith(".sql") && !name.startsWith("0090_security_hardening")) cpSync(join(source, name), join(staging, name));
+	for (const name of readdirSync(source)) if (name.endsWith(".sql") && !later.some((tag) => name.startsWith(tag))) cpSync(join(source, name), join(staging, name));
 	const journal = JSON.parse(readFileSync(join(source, "meta", "_journal.json"), "utf8"));
-	journal.entries = journal.entries.filter((entry) => entry.tag !== "0090_security_hardening");
+	journal.entries = journal.entries.filter((entry) => !later.includes(entry.tag));
 	writeFileSync(join(staging, "meta", "_journal.json"), JSON.stringify(journal));
 	const database = new app.SqliteDatabase(":memory:");
 	t.after(() => database.db.close());
@@ -49,7 +51,7 @@ test("existing drafts, and moved never-sent outbound mail, become private; sent 
 	const before = await app.currentChangeScope(newCtx());
 	assert.ok(before.seq > 0);
 	assert.ok(!("type" in await app.emailChangesSince(newCtx(), { sinceState: before.state })), "valid before the migration");
-	assert.deepEqual(await app.applyMigrations(database, join(root, "drizzle", "migrations")), ["0090_security_hardening.sql"]);
+	assert.deepEqual(await app.applyMigrations(database, join(root, "drizzle", "migrations")), ["0090_security_hardening.sql", "0103_private_templates.sql"]);
 	// The migration raises the change floor past every state issued before it, so such clients resync.
 	const floor = database.db.prepare("SELECT seq FROM jmap_change_floor WHERE id = 1").get().seq;
 	assert.equal(floor, database.db.prepare("SELECT max(seq) AS seq FROM jmap_changes").get().seq);

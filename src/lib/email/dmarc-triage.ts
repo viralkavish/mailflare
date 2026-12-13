@@ -60,6 +60,7 @@ async function extractSingleZipEntryXml(bytes: Uint8Array): Promise<string | nul
 }
 
 async function extractXmlFromAttachment(att: AttachmentContent): Promise<string | null> {
+	if (!att.content) return null;
 	const name = (att.filename || "").toLowerCase();
 	const type = (att.type || "").toLowerCase();
 	const bytes = new Uint8Array(att.content);
