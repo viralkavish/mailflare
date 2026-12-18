@@ -3,7 +3,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { matchesPageSearch } from "@/components/admin-search-utils";
-import { Bot, Download, Inbox, KeyRound, LockKeyhole, Mail, Palette, Route, Search, ShieldCheck, Upload, UserRound } from "@/components/icons";
+import { Bell, Bot, Download, Inbox, KeyRound, LockKeyhole, Mail, Palette, Route, Search, ShieldCheck, Upload, UserRound } from "@/components/icons";
 import { useLanguage } from "@/components/language-provider";
 import { Input } from "@/design-system";
 import { useCurrentUser } from "@/hooks/use-current-user";
@@ -12,6 +12,7 @@ import { isActiveSettingsPath, settingsNavSections } from "./settings-nav-utils"
 
 const ICONS: Record<string, typeof Search> = {
 	"/settings/appearance": Palette,
+	"/settings/notifications": Bell,
 	"/settings/inbox": Inbox,
 	"/settings/account": UserRound,
 	"/settings/security": ShieldCheck,
@@ -49,7 +50,7 @@ export function SettingsNav({ section: activeSection, getHref, query, onQueryCha
 						<nav aria-label={t(section.labelKey)} className="flex gap-px md:flex-col">
 							{section.items.map((item) => {
 								const active = isActiveSettingsPath(`/settings/${activeSection}`, item.href);
-								const Icon = ICONS[item.href];
+								const Icon = ICONS[item.href] ?? Search;
 								return (
 									<Link
 										key={item.href}

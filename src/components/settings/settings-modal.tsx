@@ -16,6 +16,7 @@ import { settingsNavSections } from "./settings-nav-utils";
 
 const LOADERS: Record<SettingsSection, () => Promise<{ default: ComponentType }>> = {
 	"appearance": () => import("@/app/(settings)/settings/appearance/page"),
+	"notifications": () => import("@/app/(settings)/settings/notifications/page"),
 	"account": () => import("@/app/(settings)/settings/account/page"),
 	"inbox": () => import("@/app/(settings)/settings/inbox/page"),
 	"security": () => import("@/app/(settings)/settings/security/page"),
