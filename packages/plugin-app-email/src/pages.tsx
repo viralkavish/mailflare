@@ -7,6 +7,7 @@ import p4 from "./pages/(dashboard)/drafts/[messageId]/page";
 import p5 from "./pages/(dashboard)/folders/[folderId]/page";
 import p6 from "./pages/(dashboard)/folders/[folderId]/[messageId]/page";
 import p7 from "./pages/(dashboard)/inbox/page";
+import p7b from "./pages/(dashboard)/inbox/[messageId]/page";
 import p8 from "./pages/(dashboard)/labels/[labelId]/page";
 import p9 from "./pages/(dashboard)/labels/[labelId]/[messageId]/page";
 import p10 from "./pages/(dashboard)/promotions/page";
@@ -45,6 +46,7 @@ export default {
 	"folders/[folderId]": p5,
 	"folders/[folderId]/[messageId]": p6,
 	"inbox": p7,
+	"inbox/[messageId]": p7b,
 	"labels/[labelId]": p8,
 	"labels/[labelId]/[messageId]": p9,
 	"promotions": p10,
