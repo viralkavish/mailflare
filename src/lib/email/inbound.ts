@@ -355,6 +355,8 @@ export async function processInboundMessage(
 	if (status !== "spam" && status !== "trash") {
 		await dispatchWebhooks(env, decision.mailbox.userId, "message.inbound", {
 			messageId,
+			mailboxId: decision.mailbox.mailboxId,
+			mailboxAddress: `${decision.mailbox.localPart}@${decision.mailbox.hostname}`.toLowerCase(),
 			from: fromAddr,
 			to: payload.to,
 			cc: parsed.ccAddr ?? undefined,

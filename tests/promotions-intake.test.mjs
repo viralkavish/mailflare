@@ -52,10 +52,10 @@ async function fixture(t) {
 	globalThis.__mailflareNodeEnv = env;
 	t.after(() => { delete globalThis.__mailflareNodeEnv; });
 	let n = 0;
-	const deliver = async (from, headers = "", payloadHeaders, body) => {
+	const deliver = async (from, headers = "", payloadHeaders, body, to = "me@one.test") => {
 		const key = `raw/${++n}`;
 		objects.set(key, new TextEncoder().encode(mime(from, headers, body)).buffer);
-		await m.processInboundMessage(env, { from: "bounce@x.test", to: "me@one.test", rawR2Key: key, headers: payloadHeaders });
+		await m.processInboundMessage(env, { from: "bounce@x.test", to, rawR2Key: key, headers: payloadHeaders });
 		return database.db.prepare("SELECT category, sender_address FROM messages WHERE raw_r2_key = ?").get(key);
 	};
 	// Realtime hub stand-in: every body POSTed to a user's hub, in order.
@@ -132,4 +132,24 @@ test("the message.inbound webhook carries the category", async (t) => {
 	await deliver("Friend <f@x.test>");
 	const payloads = raw.prepare("SELECT payload FROM webhook_deliveries ORDER BY rowid").all().map((row) => JSON.parse(row.payload).data);
 	assert.deepEqual(payloads.map((data) => data.category), ["promotions", null]);
+});
+
+test("the message.inbound webhook carries resolved mailboxId and mailboxAddress alongside subaddressed and alias envelope recipients", async (t) => {
+	const { deliver, raw } = await fixture(t);
+	const quiet = console.info; console.info = () => {};
+	t.after(() => { console.info = quiet; });
+	const error = console.error; console.error = () => {};
+	t.after(() => { console.error = error; });
+	raw.exec("INSERT INTO mailbox_aliases (id, mailbox_id, domain_id, local_part, enabled, created_at) VALUES ('als1', 'box', 'one', 'alerts', 1, 1)");
+	raw.exec("INSERT INTO webhooks (id, user_id, url, secret, events, enabled, created_at) VALUES ('w', 'admin', 'https://hooks.invalid/x', 's', '[\"message.inbound\"]', 1, 1)");
+	await deliver("Friend <f@x.test>", "", undefined, "plus test", "me+wf@one.test");
+	await deliver("Friend <f@x.test>", "", undefined, "alias test", "alerts@one.test");
+	const payloads = raw.prepare("SELECT payload FROM webhook_deliveries ORDER BY rowid").all().map((row) => JSON.parse(row.payload).data);
+	assert.deepEqual(
+		payloads.map((data) => ({ to: data.to, mailboxId: data.mailboxId, mailboxAddress: data.mailboxAddress })),
+		[
+			{ to: "me+wf@one.test", mailboxId: "box", mailboxAddress: "me@one.test" },
+			{ to: "alerts@one.test", mailboxId: "box", mailboxAddress: "me@one.test" },
+		],
+	);
 });
